@@ -1,4 +1,5 @@
 """Application configuration module."""
+from pathlib import Path
 from typing import List, Union
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -49,11 +50,51 @@ class Settings(BaseSettings):
             return v  # type: ignore
         raise ValueError(v)
 
-    # ChromaDB
+    # ChromaDB & Vector Store (Stage 2, Process 6)
     CHROMA_PERSIST_DIRECTORY: str = "./chroma_data"
+    CHROMA_COLLECTION_NAME: str = "learnmate_documents"
 
-    # LLM Providers (optional)
+    # Embedding Metadata Configuration (Provider-agnostic)
+    EMBEDDING_PROVIDER: str = "gemini"
+    EMBEDDING_MODEL: str = "models/gemini-embedding-001"
+    EMBEDDING_DIMENSION: int = 768
+
+    @property
+    def chroma_persist_path(self) -> Path:
+        return Path(self.CHROMA_PERSIST_DIRECTORY).resolve()
+
+    # Document Storage & Uploads (Stage 2)
+    UPLOAD_DIR: str = "./uploads"
+    MAX_UPLOAD_SIZE_MB: int = 20
+    ALLOWED_EXTENSIONS: Union[List[str], str] = ["pdf", "docx", "pptx"]
+    MAX_ZIP_ENTRIES: int = 5000
+    MAX_ZIP_UNCOMPRESSED_BYTES: int = 100 * 1024 * 1024  # 100 MB
+    MAX_ZIP_COMPRESSION_RATIO: float = 100.0
+
+    # Document Chunking (Stage 2, Process 5)
+    CHUNK_SIZE_TOKENS: int = 500
+    CHUNK_OVERLAP_TOKENS: int = 50
+    MIN_CHUNK_SIZE_TOKENS: int = 50
+
+    @field_validator("ALLOWED_EXTENSIONS", mode="before")
+    @classmethod
+    def assemble_allowed_extensions(cls, v: Union[str, List[str]]) -> List[str]:
+        if isinstance(v, str) and not v.startswith("["):
+            return [i.strip().lower().lstrip(".") for i in v.split(",") if i.strip()]
+        elif isinstance(v, list):
+            return [str(i).strip().lower().lstrip(".") for i in v if str(i).strip()]
+        return v  # type: ignore
+
+    @property
+    def max_upload_size_bytes(self) -> int:
+        return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+
+    # LLM Providers & AI Assistant (Stage 3)
     GEMINI_API_KEY: str = ""
+    ASSISTANT_MODEL: str = "gemini-2.5-flash"
+    ASSISTANT_TEMPERATURE: float = 0.2
+    ASSISTANT_MAX_OUTPUT_TOKENS: int = 2048
+    ASSISTANT_TOP_K: int = 5
     GROQ_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
     OPENAI_API_KEY: str = ""

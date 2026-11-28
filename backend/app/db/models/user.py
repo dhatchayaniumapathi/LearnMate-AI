@@ -7,6 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 
 if TYPE_CHECKING:
+    from app.db.models.document import Document
     from app.db.models.refresh_token import RefreshToken
 
 
@@ -53,6 +54,12 @@ class User(Base):
     # Relationships
     refresh_tokens: Mapped[List["RefreshToken"]] = relationship(
         "RefreshToken",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    documents: Mapped[List["Document"]] = relationship(
+        "Document",
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,

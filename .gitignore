@@ -178,3 +178,9 @@ $RECYCLE.BIN/
 .env.local
 *.log
 test-results/
+
+# Python virtual environments
+venv/
+venv*/
+**/venv/
+**/venv*/

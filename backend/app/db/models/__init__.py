@@ -2,5 +2,7 @@
 from app.core.database import Base
 from app.db.models.user import User
 from app.db.models.refresh_token import RefreshToken
+from app.db.models.document import Document
+from app.db.models.document_index_state import DocumentIndexState
 
-__all__ = ["Base", "User", "RefreshToken"]
+__all__ = ["Base", "User", "RefreshToken", "Document", "DocumentIndexState"]

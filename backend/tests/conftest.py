@@ -1,9 +1,11 @@
 """Pytest configuration and strict database isolation test fixtures."""
 import os
-from typing import AsyncGenerator, Dict
+from typing import AsyncGenerator, Dict, Generator
 from urllib.parse import urlsplit
 
 import pytest
+import pytest_asyncio
+from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, pool
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -226,15 +228,26 @@ def anyio_backend():
     return "asyncio"
 
 
-@pytest.fixture(scope="session", autouse=True)
-async def initialize_test_database():
+@pytest_asyncio.fixture(scope="session", loop_scope="session", autouse=True)
+async def initialize_test_database(request: pytest.FixtureRequest):
     """Create schema tables on the isolated test database once per test session.
 
     Guarantees:
+    - Bypasses database operations completely for pure unit tests (e.g. document_service).
     - Verifies test database safety immediately before create_all().
     - Verifies test database safety immediately before drop_all().
     - Teardown safety checks cannot be bypassed even if setup or tests fail.
     """
+    needs_db = any(
+        "db_session" in getattr(item, "fixturenames", [])
+        or "async_client" in getattr(item, "fixturenames", [])
+        or "test_auth" in getattr(item, "nodeid", "")
+        for item in getattr(request.session, "items", [])
+    )
+    if not needs_db:
+        yield
+        return
+
     # 1. Pre-creation safety verification
     assert_is_safe_test_database(_test_db_url)
     async with test_engine.begin() as conn:
@@ -250,13 +263,21 @@ async def initialize_test_database():
         await test_engine.dispose()
 
 
-@pytest.fixture(autouse=True)
-async def clean_database():
+@pytest_asyncio.fixture(loop_scope="function", autouse=True)
+async def clean_database(request: pytest.FixtureRequest):
     """Clean table rows between individual test cases to ensure strict test isolation.
 
     Deletes child records (RefreshToken) before parent records (User) to respect foreign keys.
     """
     yield
+    needs_db = (
+        "db_session" in getattr(request, "fixturenames", [])
+        or "async_client" in getattr(request, "fixturenames", [])
+        or "test_auth" in getattr(request.node, "nodeid", "")
+    )
+    if not needs_db:
+        return
+
     async with TestingSessionLocal() as session:
         try:
             await session.execute(delete(RefreshToken))
@@ -265,11 +286,22 @@ async def clean_database():
         except Exception:
             await session.rollback()
             raise
+        finally:
+            await session.close()
 
 
 @pytest.fixture(autouse=True)
-def override_db_dependency():
+def override_db_dependency(request: pytest.FixtureRequest):
     """Override FastAPI get_db dependency to direct all API requests to the isolated test DB."""
+    needs_db = (
+        "db_session" in getattr(request, "fixturenames", [])
+        or "async_client" in getattr(request, "fixturenames", [])
+        or "test_auth" in getattr(request.node, "nodeid", "")
+    )
+    if not needs_db:
+        yield
+        return
+
     async def _test_get_db() -> AsyncGenerator[AsyncSession, None]:
         async with TestingSessionLocal() as session:
             try:
@@ -284,16 +316,27 @@ def override_db_dependency():
         app.dependency_overrides.pop(get_db, None)
 
 
-@pytest.fixture
+@pytest_asyncio.fixture(loop_scope="function")
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
     """Provide a direct async session connected to the isolated test database."""
     async with TestingSessionLocal() as session:
-        yield session
+        try:
+            yield session
+        finally:
+            await session.rollback()
+            await session.close()
 
 
-@pytest.fixture
+@pytest_asyncio.fixture(loop_scope="function")
 async def async_client() -> AsyncGenerator[AsyncClient, None]:
     """Asynchronous HTTP test client bound to FastAPI application."""
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
+
+
+@pytest.fixture
+def client() -> Generator[TestClient, None, None]:
+    """Synchronous test client for non-async endpoints (e.g. health checks)."""
+    with TestClient(app=app) as client:
         yield client

@@ -1,4 +1,9 @@
-"""Schemas package exporting diagnostic and authentication models."""
+"""Schemas package exporting diagnostic, authentication, document, and search models."""
+from app.schemas.assistant import (
+    AssistantAskRequest,
+    AssistantAskResponse,
+    Citation,
+)
 from app.schemas.auth import (
     MessageResponse,
     TokenResponse,
@@ -6,7 +11,27 @@ from app.schemas.auth import (
     UserRegisterRequest,
     UserResponse,
 )
+from app.schemas.chunk import (
+    Chunk,
+    ChunkMetadata,
+    ChunkingResult,
+)
+from app.schemas.document import (
+    DocumentDeleteResponse,
+    DocumentListResponse,
+    DocumentResponse,
+)
+from app.schemas.extraction import (
+    ExtractedUnit,
+    ExtractedUnitType,
+    ExtractionResult,
+)
 from app.schemas.health import HealthResponse
+from app.schemas.search import (
+    SearchRequest,
+    SearchResponse,
+    SearchResultChunk,
+)
 
 __all__ = [
     "HealthResponse",
@@ -15,4 +40,19 @@ __all__ = [
     "UserResponse",
     "TokenResponse",
     "MessageResponse",
+    "DocumentResponse",
+    "DocumentListResponse",
+    "DocumentDeleteResponse",
+    "ExtractedUnit",
+    "ExtractedUnitType",
+    "ExtractionResult",
+    "ChunkMetadata",
+    "Chunk",
+    "ChunkingResult",
+    "SearchRequest",
+    "SearchResultChunk",
+    "SearchResponse",
+    "Citation",
+    "AssistantAskRequest",
+    "AssistantAskResponse",
 ]

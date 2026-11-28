@@ -1,0 +1,83 @@
+"""Vector service module exports.
+
+Stage 2, Process 6: Vector Database Integration.
+"""
+from app.services.vector.chroma_client import (
+    CollectionConfigurationMismatchError,
+    REQUIRED_COLLECTION_METADATA_KEYS,
+    validate_collection_metadata,
+    validate_collection_for_provider,
+    ChromaClientManager,
+    get_chroma_client,
+    get_chroma_manager,
+    get_validated_collection,
+    reset_chroma_manager,
+)
+from app.services.vector.embeddings import (
+    BaseEmbeddingProvider,
+    EmbeddingTaskType,
+    normalize_l2,
+    validate_embedding_vector,
+    EmbeddingError,
+    MissingAPIKeyError,
+    EmbeddingDimensionMismatchError,
+    InvalidEmbeddingResponseError,
+    UnsupportedEmbeddingProviderError,
+    EmbeddingAPIError,
+    EmbeddingAuthenticationError,
+    EmbeddingRateLimitError,
+    EmbeddingServiceUnavailableError,
+    GeminiEmbeddingProvider,
+    MockEmbeddingProvider,
+    EmbeddingProviderRegistry,
+    get_embedding_provider,
+)
+from app.services.vector.indexing_service import (
+    VectorIndexingService,
+    generate_vector_id,
+    VectorIndexingError,
+    DocumentNotFoundError,
+    IndexingConflictError,
+    StaleCleanupError,
+)
+from app.services.vector.search_service import (
+    SemanticSearchService,
+    SemanticSearchError,
+)
+
+__all__ = [
+    "CollectionConfigurationMismatchError",
+    "REQUIRED_COLLECTION_METADATA_KEYS",
+    "validate_collection_metadata",
+    "validate_collection_for_provider",
+    "ChromaClientManager",
+    "get_chroma_client",
+    "get_chroma_manager",
+    "get_validated_collection",
+    "reset_chroma_manager",
+    "BaseEmbeddingProvider",
+    "EmbeddingTaskType",
+    "normalize_l2",
+    "validate_embedding_vector",
+    "EmbeddingError",
+    "MissingAPIKeyError",
+    "EmbeddingDimensionMismatchError",
+    "InvalidEmbeddingResponseError",
+    "UnsupportedEmbeddingProviderError",
+    "EmbeddingAPIError",
+    "EmbeddingAuthenticationError",
+    "EmbeddingRateLimitError",
+    "EmbeddingServiceUnavailableError",
+    "GeminiEmbeddingProvider",
+    "MockEmbeddingProvider",
+    "EmbeddingProviderRegistry",
+    "get_embedding_provider",
+    "VectorIndexingService",
+    "generate_vector_id",
+    "VectorIndexingError",
+    "DocumentNotFoundError",
+    "IndexingConflictError",
+    "StaleCleanupError",
+    "SemanticSearchService",
+    "SemanticSearchError",
+]
