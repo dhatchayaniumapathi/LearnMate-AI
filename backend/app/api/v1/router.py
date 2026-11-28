@@ -1,6 +1,6 @@
 """Aggregated API v1 router."""
 from fastapi import APIRouter
-from app.api.v1.endpoints import auth, documents, health, search
+from app.api.v1.endpoints import assistant, auth, documents, health, search
 
 api_v1_router = APIRouter()
 
@@ -35,4 +35,11 @@ api_v1_router.include_router(
     search.router,
     prefix="/documents/search",
     tags=["Search"],
+)
+
+# Mount AI study assistant endpoints
+api_v1_router.include_router(
+    assistant.router,
+    prefix="/assistant",
+    tags=["Assistant"],
 )
