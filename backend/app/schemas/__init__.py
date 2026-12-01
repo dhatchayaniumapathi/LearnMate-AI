@@ -26,6 +26,19 @@ from app.schemas.extraction import (
     ExtractedUnitType,
     ExtractionResult,
 )
+from app.schemas.flashcard import (
+    FlashcardDifficulty,
+    FlashcardGenerateRequest,
+    FlashcardProgressResponse,
+    FlashcardResponse,
+    FlashcardReviewRequest,
+    FlashcardReviewStatus,
+    FlashcardSetDeleteResponse,
+    FlashcardSetListResponse,
+    FlashcardSetResponse,
+    FlashcardSetSummaryResponse,
+    FlashcardType,
+)
 from app.schemas.health import HealthResponse
 from app.schemas.note import (
     NoteDeleteResponse,
@@ -97,4 +110,15 @@ __all__ = [
     "QuizAttemptListResponse",
     "QuizAttemptDetailResponse",
     "QuizDeleteResponse",
+    "FlashcardType",
+    "FlashcardDifficulty",
+    "FlashcardReviewStatus",
+    "FlashcardGenerateRequest",
+    "FlashcardResponse",
+    "FlashcardSetSummaryResponse",
+    "FlashcardSetResponse",
+    "FlashcardSetListResponse",
+    "FlashcardReviewRequest",
+    "FlashcardProgressResponse",
+    "FlashcardSetDeleteResponse",
 ]

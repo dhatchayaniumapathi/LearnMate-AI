@@ -8,6 +8,7 @@ from app.core.database import Base
 
 if TYPE_CHECKING:
     from app.db.models.document import Document
+    from app.db.models.flashcard import FlashcardReview, FlashcardSet
     from app.db.models.note import Note
     from app.db.models.quiz import Quiz, QuizAttempt
     from app.db.models.refresh_token import RefreshToken
@@ -80,6 +81,18 @@ class User(Base):
     )
     quiz_attempts: Mapped[List["QuizAttempt"]] = relationship(
         "QuizAttempt",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    flashcard_sets: Mapped[List["FlashcardSet"]] = relationship(
+        "FlashcardSet",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    flashcard_reviews: Mapped[List["FlashcardReview"]] = relationship(
+        "FlashcardReview",
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,

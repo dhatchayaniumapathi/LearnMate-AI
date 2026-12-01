@@ -1,6 +1,6 @@
 """Aggregated API v1 router."""
 from fastapi import APIRouter
-from app.api.v1.endpoints import assistant, auth, documents, health, notes, quizzes, search
+from app.api.v1.endpoints import assistant, auth, documents, flashcards, health, notes, quizzes, search
 
 api_v1_router = APIRouter()
 
@@ -56,4 +56,11 @@ api_v1_router.include_router(
     quizzes.router,
     prefix="/quizzes",
     tags=["Quizzes"],
+)
+
+# Mount AI flashcard generator endpoints
+api_v1_router.include_router(
+    flashcards.router,
+    prefix="/flashcards",
+    tags=["Flashcards"],
 )
