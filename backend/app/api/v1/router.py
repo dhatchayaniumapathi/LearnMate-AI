@@ -1,6 +1,6 @@
 """Aggregated API v1 router."""
 from fastapi import APIRouter
-from app.api.v1.endpoints import assistant, auth, documents, health, notes, search
+from app.api.v1.endpoints import assistant, auth, documents, health, notes, quizzes, search
 
 api_v1_router = APIRouter()
 
@@ -49,4 +49,11 @@ api_v1_router.include_router(
     notes.router,
     prefix="/notes",
     tags=["Notes"],
+)
+
+# Mount AI quiz generator endpoints
+api_v1_router.include_router(
+    quizzes.router,
+    prefix="/quizzes",
+    tags=["Quizzes"],
 )

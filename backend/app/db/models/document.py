@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from app.db.models.user import User
     from app.db.models.document_index_state import DocumentIndexState
     from app.db.models.note import Note
+    from app.db.models.quiz import Quiz
 
 
 class Document(Base):
@@ -78,6 +79,12 @@ class Document(Base):
     )
     notes: Mapped[List["Note"]] = relationship(
         "Note",
+        back_populates="document",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    quizzes: Mapped[List["Quiz"]] = relationship(
+        "Quiz",
         back_populates="document",
         cascade="all, delete-orphan",
         passive_deletes=True,
