@@ -1,6 +1,16 @@
 """Aggregated API v1 router."""
 from fastapi import APIRouter
-from app.api.v1.endpoints import assistant, auth, documents, flashcards, health, notes, quizzes, search
+from app.api.v1.endpoints import (
+    assistant,
+    auth,
+    documents,
+    flashcards,
+    health,
+    learning_profile,
+    notes,
+    quizzes,
+    search,
+)
 
 api_v1_router = APIRouter()
 
@@ -63,4 +73,11 @@ api_v1_router.include_router(
     flashcards.router,
     prefix="/flashcards",
     tags=["Flashcards"],
+)
+
+# Mount student learning profile endpoints
+api_v1_router.include_router(
+    learning_profile.router,
+    prefix="/learning-profile",
+    tags=["Learning Profile"],
 )

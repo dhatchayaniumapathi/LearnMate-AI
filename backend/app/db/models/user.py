@@ -1,7 +1,7 @@
 """SQLAlchemy model for application users."""
 import uuid
 from datetime import datetime
-from typing import List, TYPE_CHECKING
+from typing import List, Optional, TYPE_CHECKING
 from sqlalchemy import String, Boolean, DateTime, func, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
@@ -9,6 +9,7 @@ from app.core.database import Base
 if TYPE_CHECKING:
     from app.db.models.document import Document
     from app.db.models.flashcard import FlashcardReview, FlashcardSet
+    from app.db.models.learning_profile import StudentLearningProfile
     from app.db.models.note import Note
     from app.db.models.quiz import Quiz, QuizAttempt
     from app.db.models.refresh_token import RefreshToken
@@ -94,6 +95,13 @@ class User(Base):
     flashcard_reviews: Mapped[List["FlashcardReview"]] = relationship(
         "FlashcardReview",
         back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    learning_profile: Mapped[Optional["StudentLearningProfile"]] = relationship(
+        "StudentLearningProfile",
+        back_populates="user",
+        uselist=False,
         cascade="all, delete-orphan",
         passive_deletes=True,
     )

@@ -40,6 +40,14 @@ from app.schemas.flashcard import (
     FlashcardType,
 )
 from app.schemas.health import HealthResponse
+from app.schemas.learning_profile import (
+    ExplanationStyle,
+    LearningDifficulty,
+    LearningProfileCreateRequest,
+    LearningProfileDeleteResponse,
+    LearningProfileResponse,
+    LearningProfileUpdateRequest,
+)
 from app.schemas.note import (
     NoteDeleteResponse,
     NoteGenerateRequest,
@@ -121,4 +129,10 @@ __all__ = [
     "FlashcardReviewRequest",
     "FlashcardProgressResponse",
     "FlashcardSetDeleteResponse",
+    "ExplanationStyle",
+    "LearningDifficulty",
+    "LearningProfileCreateRequest",
+    "LearningProfileUpdateRequest",
+    "LearningProfileResponse",
+    "LearningProfileDeleteResponse",
 ]
