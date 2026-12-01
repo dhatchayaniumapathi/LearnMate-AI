@@ -27,6 +27,13 @@ from app.schemas.extraction import (
     ExtractionResult,
 )
 from app.schemas.health import HealthResponse
+from app.schemas.note import (
+    NoteDeleteResponse,
+    NoteGenerateRequest,
+    NoteListResponse,
+    NoteResponse,
+    NoteType,
+)
 from app.schemas.search import (
     SearchRequest,
     SearchResponse,
@@ -55,4 +62,9 @@ __all__ = [
     "Citation",
     "AssistantAskRequest",
     "AssistantAskResponse",
+    "NoteType",
+    "NoteGenerateRequest",
+    "NoteResponse",
+    "NoteListResponse",
+    "NoteDeleteResponse",
 ]

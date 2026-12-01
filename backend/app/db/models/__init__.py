@@ -4,5 +4,6 @@ from app.db.models.user import User
 from app.db.models.refresh_token import RefreshToken
 from app.db.models.document import Document
 from app.db.models.document_index_state import DocumentIndexState
+from app.db.models.note import Note
 
-__all__ = ["Base", "User", "RefreshToken", "Document", "DocumentIndexState"]
+__all__ = ["Base", "User", "RefreshToken", "Document", "DocumentIndexState", "Note"]

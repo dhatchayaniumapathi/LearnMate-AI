@@ -1,7 +1,7 @@
 """SQLAlchemy model for uploaded document tracking and processing."""
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, List, Optional
 from sqlalchemy import BigInteger, DateTime, ForeignKey, String, func, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
@@ -9,6 +9,7 @@ from app.core.database import Base
 if TYPE_CHECKING:
     from app.db.models.user import User
     from app.db.models.document_index_state import DocumentIndexState
+    from app.db.models.note import Note
 
 
 class Document(Base):
@@ -74,6 +75,12 @@ class Document(Base):
         back_populates="document",
         uselist=False,
         cascade="all, delete-orphan",
+    )
+    notes: Mapped[List["Note"]] = relationship(
+        "Note",
+        back_populates="document",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
 
     def __repr__(self) -> str:

@@ -8,6 +8,7 @@ from app.core.database import Base
 
 if TYPE_CHECKING:
     from app.db.models.document import Document
+    from app.db.models.note import Note
     from app.db.models.refresh_token import RefreshToken
 
 
@@ -60,6 +61,12 @@ class User(Base):
     )
     documents: Mapped[List["Document"]] = relationship(
         "Document",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    notes: Mapped[List["Note"]] = relationship(
+        "Note",
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,
