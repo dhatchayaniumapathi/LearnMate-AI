@@ -89,9 +89,9 @@ class Settings(BaseSettings):
     def max_upload_size_bytes(self) -> int:
         return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024
 
-    # LLM Providers & AI Assistant (Stage 3)
+    # LLM Providers & AI Assistant (Stage 3 / Phase 5)
     GEMINI_API_KEY: str = ""
-    ASSISTANT_MODEL: str = "gemini-2.5-flash"
+    ASSISTANT_MODEL: str = "gemini-3.5-flash-lite"
     ASSISTANT_TEMPERATURE: float = 0.2
     ASSISTANT_MAX_OUTPUT_TOKENS: int = 2048
     ASSISTANT_TOP_K: int = 5

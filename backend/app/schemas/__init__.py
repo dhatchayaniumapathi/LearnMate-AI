@@ -76,6 +76,11 @@ from app.schemas.search import (
     SearchResponse,
     SearchResultChunk,
 )
+from app.schemas.tutor import (
+    TutorAskRequest,
+    TutorAskResponse,
+    TutorPersonalizationContext,
+)
 
 __all__ = [
     "HealthResponse",
@@ -135,4 +140,7 @@ __all__ = [
     "LearningProfileUpdateRequest",
     "LearningProfileResponse",
     "LearningProfileDeleteResponse",
+    "TutorPersonalizationContext",
+    "TutorAskRequest",
+    "TutorAskResponse",
 ]

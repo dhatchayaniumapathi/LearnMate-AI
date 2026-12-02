@@ -10,6 +10,7 @@ from app.api.v1.endpoints import (
     notes,
     quizzes,
     search,
+    tutor,
 )
 
 api_v1_router = APIRouter()
@@ -80,4 +81,11 @@ api_v1_router.include_router(
     learning_profile.router,
     prefix="/learning-profile",
     tags=["Learning Profile"],
+)
+
+# Mount personalized AI tutor endpoints
+api_v1_router.include_router(
+    tutor.router,
+    prefix="/tutor",
+    tags=["Tutor"],
 )
