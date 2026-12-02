@@ -1,6 +1,7 @@
 """Aggregated API v1 router."""
 from fastapi import APIRouter
 from app.api.v1.endpoints import (
+    adaptive,
     assistant,
     auth,
     documents,
@@ -88,4 +89,11 @@ api_v1_router.include_router(
     tutor.router,
     prefix="/tutor",
     tags=["Tutor"],
+)
+
+# Mount adaptive learning & weak topic detection endpoints
+api_v1_router.include_router(
+    adaptive.router,
+    prefix="/adaptive",
+    tags=["Adaptive Learning"],
 )

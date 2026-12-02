@@ -1,4 +1,14 @@
 """Schemas package exporting diagnostic, authentication, document, and search models."""
+from app.schemas.adaptive import (
+    AdaptiveOverviewResponse,
+    AdaptivePracticeFlashcardsRequest,
+    AdaptivePracticeQuizRequest,
+    MasteryLevel,
+    RecommendationActionType,
+    StudyRecommendation,
+    WeakTopicItem,
+    WeakTopicsResponse,
+)
 from app.schemas.assistant import (
     AssistantAskRequest,
     AssistantAskResponse,
@@ -143,4 +153,12 @@ __all__ = [
     "TutorPersonalizationContext",
     "TutorAskRequest",
     "TutorAskResponse",
+    "MasteryLevel",
+    "RecommendationActionType",
+    "WeakTopicItem",
+    "WeakTopicsResponse",
+    "StudyRecommendation",
+    "AdaptiveOverviewResponse",
+    "AdaptivePracticeQuizRequest",
+    "AdaptivePracticeFlashcardsRequest",
 ]
