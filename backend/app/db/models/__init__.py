@@ -6,6 +6,7 @@ from app.db.models.document import Document
 from app.db.models.document_index_state import DocumentIndexState
 from app.db.models.flashcard import Flashcard, FlashcardReview, FlashcardSet
 from app.db.models.learning_profile import StudentLearningProfile
+from app.db.models.learning_session import LearningMessage, LearningSession
 from app.db.models.note import Note
 from app.db.models.quiz import Quiz, QuizAnswer, QuizAttempt, QuizQuestion
 
@@ -24,4 +25,6 @@ __all__ = [
     "Flashcard",
     "FlashcardReview",
     "StudentLearningProfile",
+    "LearningSession",
+    "LearningMessage",
 ]

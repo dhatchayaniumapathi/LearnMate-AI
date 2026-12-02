@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from app.db.models.document import Document
     from app.db.models.flashcard import FlashcardReview, FlashcardSet
     from app.db.models.learning_profile import StudentLearningProfile
+    from app.db.models.learning_session import LearningSession
     from app.db.models.note import Note
     from app.db.models.quiz import Quiz, QuizAttempt
     from app.db.models.refresh_token import RefreshToken
@@ -104,6 +105,13 @@ class User(Base):
         uselist=False,
         cascade="all, delete-orphan",
         passive_deletes=True,
+    )
+    learning_sessions: Mapped[List["LearningSession"]] = relationship(
+        "LearningSession",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="LearningSession.updated_at.desc()",
     )
 
     def __repr__(self) -> str:

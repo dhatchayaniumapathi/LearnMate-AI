@@ -58,6 +58,18 @@ from app.schemas.learning_profile import (
     LearningProfileResponse,
     LearningProfileUpdateRequest,
 )
+from app.schemas.learning_session import (
+    LearningMessageResponse,
+    LearningMessageRole,
+    LearningSessionCreateRequest,
+    LearningSessionDeleteResponse,
+    LearningSessionDetailResponse,
+    LearningSessionListResponse,
+    LearningSessionMessageCreateRequest,
+    LearningSessionSummaryResponse,
+    LearningSessionTurnResponse,
+    LearningSessionUpdateRequest,
+)
 from app.schemas.note import (
     NoteDeleteResponse,
     NoteGenerateRequest,
@@ -161,4 +173,14 @@ __all__ = [
     "AdaptiveOverviewResponse",
     "AdaptivePracticeQuizRequest",
     "AdaptivePracticeFlashcardsRequest",
+    "LearningMessageRole",
+    "LearningSessionCreateRequest",
+    "LearningSessionUpdateRequest",
+    "LearningSessionMessageCreateRequest",
+    "LearningMessageResponse",
+    "LearningSessionSummaryResponse",
+    "LearningSessionDetailResponse",
+    "LearningSessionListResponse",
+    "LearningSessionTurnResponse",
+    "LearningSessionDeleteResponse",
 ]

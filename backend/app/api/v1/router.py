@@ -8,6 +8,7 @@ from app.api.v1.endpoints import (
     flashcards,
     health,
     learning_profile,
+    learning_sessions,
     notes,
     quizzes,
     search,
@@ -89,6 +90,11 @@ api_v1_router.include_router(
     tutor.router,
     prefix="/tutor",
     tags=["Tutor"],
+)
+api_v1_router.include_router(
+    learning_sessions.router,
+    prefix="/tutor/sessions",
+    tags=["Learning Sessions"],
 )
 
 # Mount adaptive learning & weak topic detection endpoints

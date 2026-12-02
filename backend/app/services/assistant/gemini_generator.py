@@ -4,7 +4,7 @@ Stage 3: AI Study Assistant (RAG Question Answering).
 """
 import json
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Sequence
 import httpx
 
 from app.core.config import settings
@@ -129,6 +129,58 @@ class GeminiGeneratorService:
                     "parts": [{"text": prompt}],
                 }
             ],
+            "generationConfig": {
+                "temperature": self._temperature,
+                "maxOutputTokens": self._max_output_tokens,
+            },
+        }
+
+        if system_instruction and system_instruction.strip():
+            payload["system_instruction"] = {
+                "parts": [{"text": system_instruction.strip()}]
+            }
+
+        headers = self._get_headers()
+
+        if self._http_client is not None:
+            return await self._execute_request(self._http_client, url, headers, payload)
+
+        async with httpx.AsyncClient(timeout=self._timeout) as client:
+            return await self._execute_request(client, url, headers, payload)
+
+    async def generate_chat(
+        self,
+        messages: Sequence[Dict[str, Any]],
+        system_instruction: Optional[str] = None,
+    ) -> str:
+        """Generate content from a multi-turn conversation using Gemini's native contents format.
+
+        Args:
+            messages: Ordered sequence of turn dicts matching Gemini REST format:
+                [{"role": "user" | "model", "parts": [{"text": "..."}]}, ...]
+            system_instruction: Optional system instruction for grounding and safety.
+
+        Returns:
+            str: Generated assistant response text.
+        """
+        if not messages:
+            raise AssistantGenerationError("Chat messages list cannot be empty.")
+
+        formatted_contents: List[Dict[str, Any]] = []
+        for turn in messages:
+            role = str(turn.get("role", "")).strip()
+            if role not in ("user", "model"):
+                raise AssistantGenerationError(f"Unsupported chat turn role: '{role}'.")
+            parts = turn.get("parts")
+            if not isinstance(parts, list) or not parts:
+                raise AssistantGenerationError("Each chat turn must include non-empty parts.")
+            formatted_contents.append({"role": role, "parts": parts})
+
+        model_path = self._normalize_model_path()
+        url = f"{self._base_url}/{model_path}:generateContent"
+
+        payload: Dict[str, Any] = {
+            "contents": formatted_contents,
             "generationConfig": {
                 "temperature": self._temperature,
                 "maxOutputTokens": self._max_output_tokens,

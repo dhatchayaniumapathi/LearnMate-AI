@@ -95,6 +95,9 @@ class Settings(BaseSettings):
     ASSISTANT_TEMPERATURE: float = 0.2
     ASSISTANT_MAX_OUTPUT_TOKENS: int = 2048
     ASSISTANT_TOP_K: int = 5
+    TUTOR_HISTORY_MAX_MESSAGES: int = 10
+    TUTOR_HISTORY_MAX_CHARS: int = 8000
+    TUTOR_HISTORY_MAX_MESSAGE_CHARS: int = 2000
     GROQ_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
     OPENAI_API_KEY: str = ""
