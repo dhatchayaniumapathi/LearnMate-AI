@@ -93,6 +93,13 @@ from app.schemas.quiz import (
     QuizSubmitRequest,
     QuizSummaryResponse,
 )
+from app.schemas.recommendations import (
+    NextStepActionType,
+    NextStepRecommendation,
+    NextStepRecommendationsResponse,
+    RecommendationPriority,
+    StudyPlanResponse,
+)
 from app.schemas.search import (
     SearchRequest,
     SearchResponse,
@@ -183,4 +190,9 @@ __all__ = [
     "LearningSessionListResponse",
     "LearningSessionTurnResponse",
     "LearningSessionDeleteResponse",
+    "RecommendationPriority",
+    "NextStepActionType",
+    "NextStepRecommendation",
+    "NextStepRecommendationsResponse",
+    "StudyPlanResponse",
 ]

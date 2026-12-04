@@ -11,6 +11,7 @@ from app.api.v1.endpoints import (
     learning_sessions,
     notes,
     quizzes,
+    recommendations,
     search,
     tutor,
 )
@@ -102,4 +103,11 @@ api_v1_router.include_router(
     adaptive.router,
     prefix="/adaptive",
     tags=["Adaptive Learning"],
+)
+
+# Mount next-step learning recommendations endpoints
+api_v1_router.include_router(
+    recommendations.router,
+    prefix="/recommendations",
+    tags=["Recommendations"],
 )
