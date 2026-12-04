@@ -2,18 +2,21 @@
 
 Phase 4.3: AI Flashcard Generator.
 """
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.models.document import Document
 from app.db.models.flashcard import Flashcard, FlashcardReview, FlashcardSet
 from app.schemas.flashcard import (
+    DueFlashcardResponse,
+    DueFlashcardsResponse,
     FlashcardDifficulty,
     FlashcardProgressResponse,
     FlashcardReviewStatus,
@@ -51,6 +54,75 @@ class FlashcardNotFoundError(FlashcardServiceError):
 class FlashcardInsufficientContextError(FlashcardServiceError):
     """Raised when retrieved document content is missing or insufficient for card generation."""
     pass
+
+
+@dataclass(frozen=True)
+class SM2ScheduleResult:
+    """Computed next SM-2 scheduling state for a single flashcard review."""
+    ease_factor: float
+    interval_days: int
+    repetitions: int
+    next_review_at: datetime
+    status: str
+
+
+def calculate_sm2_schedule(
+    ease_factor: float,
+    interval_days: int,
+    repetitions: int,
+    quality: int,
+    reviewed_at: Optional[datetime] = None,
+) -> SM2ScheduleResult:
+    """Apply the standard SuperMemo-2 (SM-2) algorithm for quality score 0..5.
+
+    Args:
+        ease_factor: Current easiness factor (floored at 1.3).
+        interval_days: Previous interval in days.
+        repetitions: Previous count of consecutive successful repetitions (q >= 3).
+        quality: Recall quality rating from 0 (blackout) to 5 (perfect).
+        reviewed_at: Optional UTC timestamp for deterministic calculation.
+
+    Returns:
+        SM2ScheduleResult with updated ease_factor, interval_days, repetitions,
+        UTC next_review_at, and synchronized compatibility status.
+    """
+    if isinstance(quality, bool) or not isinstance(quality, int) or quality < 0 or quality > 5:
+        raise ValueError("SM-2 quality score must be an integer between 0 and 5.")
+
+    now_utc = reviewed_at if reviewed_at is not None else datetime.now(timezone.utc)
+    if now_utc.tzinfo is None:
+        now_utc = now_utc.replace(tzinfo=timezone.utc)
+
+    # Standard SM-2 ease-factor update, floored at 1.3
+    ef_delta = 0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02)
+    new_ease_factor = round(max(1.3, float(ease_factor) + ef_delta), 4)
+
+    if quality < 3:
+        new_repetitions = 0
+        new_interval_days = 1
+        synced_status = FlashcardReviewStatus.LEARNING.value
+    else:
+        if repetitions == 0:
+            new_interval_days = 1
+        elif repetitions == 1:
+            new_interval_days = 6
+        else:
+            new_interval_days = max(1, round(interval_days * new_ease_factor))
+        new_repetitions = repetitions + 1
+        synced_status = (
+            FlashcardReviewStatus.KNOWN.value
+            if new_repetitions >= 2
+            else FlashcardReviewStatus.LEARNING.value
+        )
+
+    next_review_at = now_utc + timedelta(days=new_interval_days)
+    return SM2ScheduleResult(
+        ease_factor=new_ease_factor,
+        interval_days=new_interval_days,
+        repetitions=new_repetitions,
+        next_review_at=next_review_at,
+        status=synced_status,
+    )
 
 
 CARD_TYPE_LABELS: Dict[FlashcardType, str] = {
@@ -360,6 +432,10 @@ class FlashcardService:
                 status=FlashcardReviewStatus.NEW.value,
                 review_count=0,
                 last_reviewed_at=None,
+                ease_factor=2.5,
+                interval_days=0,
+                repetitions=0,
+                next_review_at=None,
             )
             flashcard_set.cards.append(card)
 
@@ -427,9 +503,13 @@ class FlashcardService:
         user_id: uuid.UUID,
         set_id: uuid.UUID,
         card_id: uuid.UUID,
-        status: FlashcardReviewStatus,
+        quality: Optional[int] = None,
+        status: Optional[FlashcardReviewStatus] = None,
     ) -> Flashcard:
-        """Update review status, increment review count, and record review timestamp for a card."""
+        """Apply SM-2 scheduling (quality 0-5) or legacy status update for a user-owned card."""
+        if quality is None and status is None:
+            raise ValueError("Either 'quality' (0-5) or 'status' must be provided.")
+
         set_stmt = select(FlashcardSet.id).where(
             FlashcardSet.id == set_id,
             FlashcardSet.user_id == user_id,
@@ -451,14 +531,47 @@ class FlashcardService:
             card.review = FlashcardReview(
                 card_id=card.id,
                 user_id=user_id,
-                status=status.value,
-                review_count=1,
-                last_reviewed_at=now_utc,
+                status=FlashcardReviewStatus.NEW.value,
+                review_count=0,
+                last_reviewed_at=None,
+                ease_factor=2.5,
+                interval_days=0,
+                repetitions=0,
+                next_review_at=None,
             )
+
+        rev = card.review
+        if quality is not None:
+            sm2 = calculate_sm2_schedule(
+                ease_factor=rev.ease_factor,
+                interval_days=rev.interval_days,
+                repetitions=rev.repetitions,
+                quality=quality,
+                reviewed_at=now_utc,
+            )
+            rev.ease_factor = sm2.ease_factor
+            rev.interval_days = sm2.interval_days
+            rev.repetitions = sm2.repetitions
+            rev.next_review_at = sm2.next_review_at
+            rev.status = sm2.status
         else:
-            card.review.status = status.value
-            card.review.review_count = card.review.review_count + 1
-            card.review.last_reviewed_at = now_utc
+            assert status is not None
+            rev.status = status.value
+            if status == FlashcardReviewStatus.NEW:
+                rev.repetitions = 0
+                rev.interval_days = 0
+                rev.next_review_at = None
+            elif status == FlashcardReviewStatus.LEARNING:
+                rev.repetitions = 0
+                rev.interval_days = 1
+                rev.next_review_at = now_utc
+            else:  # KNOWN
+                rev.repetitions = max(rev.repetitions, 2)
+                rev.interval_days = max(rev.interval_days, 6)
+                rev.next_review_at = now_utc + timedelta(days=rev.interval_days)
+
+        rev.review_count = rev.review_count + 1
+        rev.last_reviewed_at = now_utc
 
         await session.commit()
 
@@ -468,6 +581,122 @@ class FlashcardService:
             .where(Flashcard.id == card.id)
         )
         return (await session.execute(reload_stmt)).scalar_one()
+
+    async def get_due_flashcards(
+        self,
+        session: AsyncSession,
+        user_id: uuid.UUID,
+        set_id: Optional[uuid.UUID] = None,
+        document_id: Optional[uuid.UUID] = None,
+        limit: int = 50,
+        include_new: bool = True,
+    ) -> DueFlashcardsResponse:
+        """Retrieve ordered due flashcards strictly scoped to the authenticated user."""
+        if set_id is not None:
+            set_check = select(FlashcardSet.id).where(
+                FlashcardSet.id == set_id,
+                FlashcardSet.user_id == user_id,
+            )
+            if (await session.execute(set_check)).scalar_one_or_none() is None:
+                raise FlashcardSetNotFoundError("Flashcard set not found.")
+
+        if document_id is not None:
+            doc_check = select(Document.id).where(
+                Document.id == document_id,
+                Document.user_id == user_id,
+            )
+            if (await session.execute(doc_check)).scalar_one_or_none() is None:
+                raise FlashcardDocumentNotFoundError("Document not found or access is denied.")
+
+        now_utc = datetime.now(timezone.utc)
+        filters: List[Any] = [FlashcardSet.user_id == user_id]
+        if set_id is not None:
+            filters.append(FlashcardSet.id == set_id)
+        if document_id is not None:
+            filters.append(FlashcardSet.document_id == document_id)
+
+        if include_new:
+            due_clause = or_(
+                FlashcardReview.id.is_(None),
+                FlashcardReview.next_review_at <= now_utc,
+                (
+                    FlashcardReview.next_review_at.is_(None)
+                    & (FlashcardReview.status != FlashcardReviewStatus.KNOWN.value)
+                ),
+            )
+        else:
+            due_clause = (
+                FlashcardReview.id.is_not(None)
+                & (FlashcardReview.status != FlashcardReviewStatus.NEW.value)
+                & or_(
+                    FlashcardReview.next_review_at <= now_utc,
+                    (
+                        FlashcardReview.next_review_at.is_(None)
+                        & (FlashcardReview.status == FlashcardReviewStatus.LEARNING.value)
+                    ),
+                )
+            )
+        filters.append(due_clause)
+
+        count_stmt = (
+            select(func.count(Flashcard.id))
+            .select_from(Flashcard)
+            .join(FlashcardSet, Flashcard.set_id == FlashcardSet.id)
+            .outerjoin(FlashcardReview, Flashcard.id == FlashcardReview.card_id)
+            .where(*filters)
+        )
+        total_due = int((await session.execute(count_stmt)).scalar_one())
+
+        cards_stmt = (
+            select(Flashcard)
+            .join(FlashcardSet, Flashcard.set_id == FlashcardSet.id)
+            .outerjoin(FlashcardReview, Flashcard.id == FlashcardReview.card_id)
+            .options(
+                selectinload(Flashcard.review),
+                selectinload(Flashcard.flashcard_set),
+            )
+            .where(*filters)
+            .order_by(
+                FlashcardReview.next_review_at.asc().nulls_last(),
+                FlashcardSet.created_at.asc(),
+                Flashcard.card_order.asc(),
+            )
+            .limit(limit)
+        )
+        due_cards = list((await session.execute(cards_stmt)).scalars().all())
+
+        serialized: List[DueFlashcardResponse] = []
+        for card in due_cards:
+            fc_set = card.flashcard_set
+            serialized.append(
+                DueFlashcardResponse(
+                    id=card.id,
+                    set_id=card.set_id,
+                    front_text=card.front_text,
+                    back_text=card.back_text,
+                    hint=card.hint,
+                    source_reference=card.source_reference,
+                    card_order=card.card_order,
+                    status=FlashcardReviewStatus(card.status),
+                    review_count=card.review_count,
+                    last_reviewed_at=card.last_reviewed_at,
+                    ease_factor=card.ease_factor,
+                    interval_days=card.interval_days,
+                    repetitions=card.repetitions,
+                    next_review_at=card.next_review_at,
+                    is_due=True,
+                    created_at=card.created_at,
+                    set_title=fc_set.title,
+                    topic=fc_set.topic,
+                    document_id=fc_set.document_id,
+                )
+            )
+
+        return DueFlashcardsResponse(
+            total_due=total_due,
+            returned_count=len(serialized),
+            cards=serialized,
+        )
 
     async def get_progress(
         self,
@@ -487,6 +716,7 @@ class FlashcardService:
         new_cards = sum(1 for c in cards if c.status == FlashcardReviewStatus.NEW.value)
         learning_cards = sum(1 for c in cards if c.status == FlashcardReviewStatus.LEARNING.value)
         known_cards = sum(1 for c in cards if c.status == FlashcardReviewStatus.KNOWN.value)
+        due_cards = sum(1 for c in cards if c.is_due)
         total_reviews = sum(c.review_count for c in cards)
         completion_percentage = round((known_cards / total_cards) * 100.0, 2) if total_cards > 0 else 0.0
 
@@ -497,6 +727,7 @@ class FlashcardService:
             new_cards=new_cards,
             learning_cards=learning_cards,
             known_cards=known_cards,
+            due_cards=due_cards,
             total_reviews=total_reviews,
             completion_percentage=completion_percentage,
         )

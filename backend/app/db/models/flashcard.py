@@ -3,11 +3,12 @@
 Phase 4.3: AI Flashcard Generator.
 """
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, List, Optional
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -198,15 +199,65 @@ class Flashcard(Base):
             return rev.last_reviewed_at
         return None
 
+    @property
+    def ease_factor(self) -> float:
+        """Return SM-2 easiness factor when review relationship is eagerly loaded."""
+        rev = self.__dict__.get("review")
+        if rev is not None:
+            return rev.ease_factor
+        return 2.5
+
+    @property
+    def interval_days(self) -> int:
+        """Return scheduled SM-2 interval in days when review relationship is eagerly loaded."""
+        rev = self.__dict__.get("review")
+        if rev is not None:
+            return rev.interval_days
+        return 0
+
+    @property
+    def repetitions(self) -> int:
+        """Return consecutive successful SM-2 repetitions when review relationship is eagerly loaded."""
+        rev = self.__dict__.get("review")
+        if rev is not None:
+            return rev.repetitions
+        return 0
+
+    @property
+    def next_review_at(self) -> Optional[datetime]:
+        """Return UTC timestamp when the card is next due when review is eagerly loaded."""
+        rev = self.__dict__.get("review")
+        if rev is not None:
+            return rev.next_review_at
+        return None
+
+    @property
+    def is_due(self) -> bool:
+        """Return True if the card is currently due for SM-2 review."""
+        rev = self.__dict__.get("review")
+        if rev is None:
+            return True
+        if rev.next_review_at is not None:
+            due_dt = (
+                rev.next_review_at.replace(tzinfo=timezone.utc)
+                if rev.next_review_at.tzinfo is None
+                else rev.next_review_at
+            )
+            return due_dt <= datetime.now(timezone.utc)
+        return rev.status != "known"
+
     def __repr__(self) -> str:
         return f"<Flashcard id={self.id} set_id={self.set_id} order={self.card_order}>"
 
 
 class FlashcardReview(Base):
-    """Per-card review progress tracking (new, learning, known)."""
+    """Per-card SM-2 spaced repetition state and compatibility review status."""
     __tablename__ = "flashcard_reviews"
     __table_args__ = (
         CheckConstraint("review_count >= 0", name="ck_flashcard_reviews_count_non_negative"),
+        CheckConstraint("ease_factor >= 1.3", name="ck_flashcard_reviews_ease_factor_min"),
+        CheckConstraint("interval_days >= 0", name="ck_flashcard_reviews_interval_non_negative"),
+        CheckConstraint("repetitions >= 0", name="ck_flashcard_reviews_repetitions_non_negative"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -241,6 +292,29 @@ class FlashcardReview(Base):
     last_reviewed_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
+    )
+    ease_factor: Mapped[float] = mapped_column(
+        Float,
+        default=2.5,
+        server_default="2.5",
+        nullable=False,
+    )
+    interval_days: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
+        nullable=False,
+    )
+    repetitions: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
+        nullable=False,
+    )
+    next_review_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        index=True,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

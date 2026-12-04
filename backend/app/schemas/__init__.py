@@ -37,6 +37,8 @@ from app.schemas.extraction import (
     ExtractionResult,
 )
 from app.schemas.flashcard import (
+    DueFlashcardResponse,
+    DueFlashcardsResponse,
     FlashcardDifficulty,
     FlashcardGenerateRequest,
     FlashcardProgressResponse,
@@ -157,6 +159,8 @@ __all__ = [
     "FlashcardReviewStatus",
     "FlashcardGenerateRequest",
     "FlashcardResponse",
+    "DueFlashcardResponse",
+    "DueFlashcardsResponse",
     "FlashcardSetSummaryResponse",
     "FlashcardSetResponse",
     "FlashcardSetListResponse",

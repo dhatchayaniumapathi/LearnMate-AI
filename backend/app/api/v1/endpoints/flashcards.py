@@ -13,6 +13,7 @@ from app.api.deps import get_current_active_user
 from app.core.database import get_db
 from app.db.models.user import User
 from app.schemas.flashcard import (
+    DueFlashcardsResponse,
     FlashcardDifficulty,
     FlashcardGenerateRequest,
     FlashcardProgressResponse,
@@ -187,6 +188,61 @@ async def list_flashcard_sets(
 
 
 @router.get(
+    "/due",
+    response_model=DueFlashcardsResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get Due Flashcards (SM-2 Queue)",
+    description=(
+        "Retrieve flashcards currently due for SM-2 spaced repetition review "
+        "(overdue scheduled cards first, followed by unscheduled/new cards)."
+    ),
+)
+async def get_due_flashcards(
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    set_id: Optional[uuid.UUID] = Query(
+        default=None,
+        description="Optional filter by flashcard set ID",
+    ),
+    document_id: Optional[uuid.UUID] = Query(
+        default=None,
+        description="Optional filter by source document ID",
+    ),
+    limit: int = Query(
+        default=50,
+        ge=1,
+        le=200,
+        description="Maximum number of due flashcards to return (1 to 200)",
+    ),
+    include_new: bool = Query(
+        default=True,
+        description="Include never-reviewed ('new') cards in the due queue",
+    ),
+) -> DueFlashcardsResponse:
+    """List due flashcards strictly owned by current_user."""
+    flashcard_service = FlashcardService()
+    try:
+        return await flashcard_service.get_due_flashcards(
+            session=db,
+            user_id=current_user.id,
+            set_id=set_id,
+            document_id=document_id,
+            limit=limit,
+            include_new=include_new,
+        )
+    except FlashcardSetNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Flashcard set not found.",
+        ) from exc
+    except FlashcardDocumentNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found or access is denied.",
+        ) from exc
+
+
+@router.get(
     "/{set_id}/progress",
     response_model=FlashcardProgressResponse,
     status_code=status.HTTP_200_OK,
@@ -245,8 +301,11 @@ async def get_flashcard_set(
     "/{set_id}/cards/{card_id}/review",
     response_model=FlashcardResponse,
     status_code=status.HTTP_200_OK,
-    summary="Review Flashcard",
-    description="Update a flashcard's mastery status (new, learning, known), increment review count, and record timestamp.",
+    summary="Review Flashcard (SM-2)",
+    description=(
+        "Submit an SM-2 quality score (0-5) to schedule the next review interval and "
+        "update mastery status, or supply a legacy status update."
+    ),
 )
 async def review_flashcard(
     set_id: uuid.UUID,
@@ -255,7 +314,7 @@ async def review_flashcard(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> FlashcardResponse:
-    """Record a card review status transition for the authenticated user."""
+    """Record an SM-2 review or legacy status transition for the authenticated user."""
     flashcard_service = FlashcardService()
     try:
         card = await flashcard_service.review_card(
@@ -263,6 +322,7 @@ async def review_flashcard(
             user_id=current_user.id,
             set_id=set_id,
             card_id=card_id,
+            quality=request.quality,
             status=request.status,
         )
         return FlashcardResponse.model_validate(card)

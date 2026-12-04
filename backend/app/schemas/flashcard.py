@@ -104,6 +104,29 @@ class FlashcardResponse(BaseModel):
         default=None,
         description="Timestamp of most recent review",
     )
+    ease_factor: float = Field(
+        default=2.5,
+        ge=1.3,
+        description="SM-2 easiness factor (>= 1.3)",
+    )
+    interval_days: int = Field(
+        default=0,
+        ge=0,
+        description="Scheduled SM-2 review interval in days",
+    )
+    repetitions: int = Field(
+        default=0,
+        ge=0,
+        description="Consecutive successful SM-2 repetitions",
+    )
+    next_review_at: Optional[datetime] = Field(
+        default=None,
+        description="UTC timestamp when this card is next due for review (null = immediately due)",
+    )
+    is_due: bool = Field(
+        default=True,
+        description="Whether this card is currently due for SM-2 review",
+    )
     created_at: datetime = Field(..., description="Creation timestamp")
 
 
@@ -152,12 +175,53 @@ class FlashcardSetListResponse(BaseModel):
 
 
 class FlashcardReviewRequest(BaseModel):
-    """Payload to update a card's review mastery status."""
+    """Payload to submit an SM-2 quality review (0-5) or legacy manual mastery status."""
     model_config = ConfigDict(from_attributes=True)
 
-    status: FlashcardReviewStatus = Field(
-        ...,
-        description="Updated mastery status (new, learning, known)",
+    quality: Optional[int] = Field(
+        default=None,
+        ge=0,
+        le=5,
+        description="SM-2 recall quality rating (0=blackout to 5=perfect recall)",
+    )
+    status: Optional[FlashcardReviewStatus] = Field(
+        default=None,
+        description="Legacy manual mastery status (new, learning, known) when quality is omitted",
+    )
+
+    @field_validator("quality", mode="before")
+    @classmethod
+    def reject_bool_quality(cls, v):
+        if isinstance(v, bool):
+            raise ValueError("quality must be an integer between 0 and 5.")
+        return v
+
+    @model_validator(mode="after")
+    def require_quality_or_status(self) -> "FlashcardReviewRequest":
+        if self.quality is None and self.status is None:
+            raise ValueError("Either 'quality' (0-5) or 'status' must be provided.")
+        return self
+
+
+class DueFlashcardResponse(FlashcardResponse):
+    """Due flashcard enriched with parent set context for spaced-repetition study queues."""
+    set_title: str = Field(..., description="Title of the parent flashcard set")
+    topic: Optional[str] = Field(default=None, description="Topic of the parent flashcard set")
+    document_id: Optional[uuid.UUID] = Field(
+        default=None,
+        description="Linked source document ID if scoped",
+    )
+
+
+class DueFlashcardsResponse(BaseModel):
+    """Ordered spaced-repetition due flashcard queue for the authenticated user."""
+    model_config = ConfigDict(from_attributes=True)
+
+    total_due: int = Field(..., ge=0, description="Total number of due flashcards matching filters")
+    returned_count: int = Field(..., ge=0, description="Number of flashcards returned in this page")
+    cards: List[DueFlashcardResponse] = Field(
+        default_factory=list,
+        description="Due flashcards ordered by urgency (most overdue first, then new cards)",
     )
 
 
@@ -171,6 +235,7 @@ class FlashcardProgressResponse(BaseModel):
     new_cards: int = Field(..., description="Count of cards in 'new' status")
     learning_cards: int = Field(..., description="Count of cards in 'learning' status")
     known_cards: int = Field(..., description="Count of cards in 'known' status")
+    due_cards: int = Field(default=0, ge=0, description="Count of cards currently due for review")
     total_reviews: int = Field(..., description="Sum of review counts across all cards in the set")
     completion_percentage: float = Field(
         ...,
