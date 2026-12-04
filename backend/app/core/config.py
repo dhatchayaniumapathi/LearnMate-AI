@@ -90,6 +90,7 @@ class Settings(BaseSettings):
         return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024
 
     # LLM Providers & AI Assistant (Stage 3 / Phase 5)
+    LLM_PROVIDER: str = "gemini"
     GEMINI_API_KEY: str = ""
     ASSISTANT_MODEL: str = "gemini-3.5-flash-lite"
     ASSISTANT_TEMPERATURE: float = 0.2

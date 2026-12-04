@@ -11,7 +11,12 @@ class AssistantError(Exception):
 
 
 class AssistantMissingAPIKeyError(AssistantError):
-    """Raised when the Gemini API key is not configured."""
+    """Raised when the configured LLM provider API key is not configured."""
+    pass
+
+
+class UnsupportedLLMProviderError(AssistantError):
+    """Raised when a requested LLM provider name is not registered."""
     pass
 
 

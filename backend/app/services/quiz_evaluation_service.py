@@ -13,8 +13,9 @@ from sqlalchemy.orm import selectinload
 
 from app.db.models.quiz import Quiz, QuizAnswer, QuizAttempt, QuizQuestion
 from app.schemas.quiz import QuizAnswerSubmitItem, QuizQuestionType
+from app.services.assistant.base import BaseLLMProvider
 from app.services.assistant.exceptions import AssistantError
-from app.services.assistant.gemini_generator import GeminiGeneratorService
+from app.services.assistant.factory import get_llm_provider
 from app.services.quiz_generation_service import QuizNotFoundError, QuizServiceError
 
 logger = logging.getLogger(__name__)
@@ -74,18 +75,18 @@ class QuizEvaluationService:
 
     def __init__(
         self,
-        generator_service: Optional[GeminiGeneratorService] = None,
+        generator_service: Optional[BaseLLMProvider] = None,
         enable_llm_short_answer_grading: bool = True,
     ) -> None:
         self._generator_service = generator_service
         self._enable_llm_short_answer_grading = enable_llm_short_answer_grading
 
-    def _get_optional_generator(self) -> Optional[GeminiGeneratorService]:
-        """Return injected or configured GeminiGeneratorService if available, else None."""
+    def _get_optional_generator(self) -> Optional[BaseLLMProvider]:
+        """Return injected or configured BaseLLMProvider if available, else None."""
         if self._generator_service is not None:
             return self._generator_service
         try:
-            self._generator_service = GeminiGeneratorService()
+            self._generator_service = get_llm_provider()
             return self._generator_service
         except AssistantError:
             return None
@@ -207,7 +208,7 @@ class QuizEvaluationService:
 
     async def _grade_short_answer_with_llm(
         self,
-        generator: GeminiGeneratorService,
+        generator: BaseLLMProvider,
         question: QuizQuestion,
         student_answer: str,
     ) -> Optional[Tuple[bool, str]]:

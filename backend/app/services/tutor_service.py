@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.schemas.learning_profile import ExplanationStyle, LearningDifficulty
 from app.schemas.tutor import TutorAskResponse, TutorPersonalizationContext
-from app.services.assistant.gemini_generator import GeminiGeneratorService
+from app.services.assistant.base import BaseLLMProvider
 from app.services.assistant.rag_service import AssistantRAGService
 from app.services.learning_profile_service import (
     LearningProfileNotFoundError,
@@ -88,7 +88,7 @@ class TutorService:
         self,
         rag_service: Optional[AssistantRAGService] = None,
         search_service: Optional[SemanticSearchService] = None,
-        generator_service: Optional[GeminiGeneratorService] = None,
+        generator_service: Optional[BaseLLMProvider] = None,
         profile_service: Optional[LearningProfileService] = None,
     ) -> None:
         self._rag_service = rag_service

@@ -4,10 +4,11 @@ Stage 3: AI Study Assistant (RAG Question Answering).
 """
 import json
 import logging
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 import httpx
 
 from app.core.config import settings
+from app.services.assistant.base import BaseLLMProvider, LLMChatRole
 from app.services.assistant.exceptions import (
     AssistantAPIError,
     AssistantAuthenticationError,
@@ -21,7 +22,7 @@ from app.services.assistant.exceptions import (
 logger = logging.getLogger(__name__)
 
 
-class GeminiGeneratorService:
+class GeminiGeneratorService(BaseLLMProvider):
     """Asynchronous Gemini LLM generation service.
 
     Adheres strictly to Stage 3 specifications:
@@ -35,6 +36,7 @@ class GeminiGeneratorService:
     """
 
     DEFAULT_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta"
+    PROVIDER_NAME: str = "gemini"
 
     def __init__(
         self,
@@ -64,6 +66,10 @@ class GeminiGeneratorService:
         self._timeout = timeout_seconds
         self._http_client = http_client
         self._base_url = (base_url or self.DEFAULT_BASE_URL).rstrip("/")
+
+    @property
+    def provider_name(self) -> str:
+        return self.PROVIDER_NAME
 
     @property
     def model_name(self) -> str:
@@ -148,33 +154,53 @@ class GeminiGeneratorService:
         async with httpx.AsyncClient(timeout=self._timeout) as client:
             return await self._execute_request(client, url, headers, payload)
 
-    async def generate_chat(
+    def _to_gemini_contents(
         self,
-        messages: Sequence[Dict[str, Any]],
-        system_instruction: Optional[str] = None,
-    ) -> str:
-        """Generate content from a multi-turn conversation using Gemini's native contents format.
-
-        Args:
-            messages: Ordered sequence of turn dicts matching Gemini REST format:
-                [{"role": "user" | "model", "parts": [{"text": "..."}]}, ...]
-            system_instruction: Optional system instruction for grounding and safety.
-
-        Returns:
-            str: Generated assistant response text.
-        """
+        messages: Sequence[Mapping[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        """Convert normalized chat turns to Gemini REST contents, preserving legacy parts input."""
         if not messages:
             raise AssistantGenerationError("Chat messages list cannot be empty.")
 
         formatted_contents: List[Dict[str, Any]] = []
         for turn in messages:
-            role = str(turn.get("role", "")).strip()
-            if role not in ("user", "model"):
-                raise AssistantGenerationError(f"Unsupported chat turn role: '{role}'.")
-            parts = turn.get("parts")
-            if not isinstance(parts, list) or not parts:
-                raise AssistantGenerationError("Each chat turn must include non-empty parts.")
-            formatted_contents.append({"role": role, "parts": parts})
+            if not isinstance(turn, Mapping):
+                raise AssistantGenerationError("Each chat turn must be a mapping.")
+
+            raw_role = str(turn.get("role", "")).strip().lower()
+            if "parts" in turn:
+                if raw_role not in (LLMChatRole.USER.value, LLMChatRole.ASSISTANT.value, "model"):
+                    raise AssistantGenerationError(f"Unsupported chat turn role: '{raw_role}'.")
+                gemini_role = "model" if raw_role == LLMChatRole.ASSISTANT.value else raw_role
+                parts = turn.get("parts")
+                if not isinstance(parts, list) or not parts:
+                    raise AssistantGenerationError("Each chat turn must include non-empty parts.")
+                formatted_contents.append({"role": gemini_role, "parts": parts})
+                continue
+
+            if raw_role not in (LLMChatRole.USER.value, LLMChatRole.ASSISTANT.value):
+                raise AssistantGenerationError(f"Unsupported chat turn role: '{raw_role}'.")
+            content = turn.get("content")
+            if not isinstance(content, str) or not content.strip():
+                raise AssistantGenerationError(
+                    "Each chat turn must include non-empty string 'content'."
+                )
+            gemini_role = "model" if raw_role == LLMChatRole.ASSISTANT.value else "user"
+            formatted_contents.append({"role": gemini_role, "parts": [{"text": content}]})
+
+        return formatted_contents
+
+    async def generate_chat(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        system_instruction: Optional[str] = None,
+    ) -> str:
+        """Generate content from a multi-turn conversation.
+
+        Accepts normalized messages ``[{"role": "user" | "assistant", "content": "..."}]``
+        as well as legacy Gemini-native ``parts`` turns for backwards compatibility.
+        """
+        formatted_contents = self._to_gemini_contents(messages)
 
         model_path = self._normalize_model_path()
         url = f"{self._base_url}/{model_path}:generateContent"

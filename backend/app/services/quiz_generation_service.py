@@ -15,7 +15,7 @@ from app.db.models.document import Document
 from app.db.models.quiz import Quiz, QuizQuestion
 from app.schemas.quiz import QuizDifficulty, QuizQuestionType
 from app.services.assistant.exceptions import AssistantGenerationError
-from app.services.assistant.gemini_generator import GeminiGeneratorService
+from app.services.assistant.base import BaseLLMProvider
 from app.services.assistant.rag_service import AssistantRAGService
 from app.services.vector.search_service import SemanticSearchService
 
@@ -121,7 +121,7 @@ class QuizGenerationService:
         self,
         rag_service: Optional[AssistantRAGService] = None,
         search_service: Optional[SemanticSearchService] = None,
-        generator_service: Optional[GeminiGeneratorService] = None,
+        generator_service: Optional[BaseLLMProvider] = None,
     ) -> None:
         self._rag_service = rag_service
         self._search_service = search_service

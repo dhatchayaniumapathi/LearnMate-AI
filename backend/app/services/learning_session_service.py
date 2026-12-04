@@ -24,6 +24,7 @@ from app.schemas.learning_session import (
     LearningSessionTurnResponse,
     LearningSessionUpdateRequest,
 )
+from app.services.assistant.base import LLMChatRole
 from app.services.tutor_service import (
     TUTOR_SYSTEM_INSTRUCTION,
     TutorInvalidQuestionError,
@@ -162,19 +163,11 @@ class LearningSessionService:
             return text[: self.history_max_message_chars]
         return text[: self.history_max_message_chars - 3].rstrip() + "..."
 
-    def build_bounded_chat_contents(
+    def _select_bounded_pairs(
         self,
         ordered_messages: Sequence[LearningMessage],
-        current_turn_prompt: str,
-    ) -> List[Dict[str, Any]]:
-        """Build Gemini native contents array dropping complete oldest (student, tutor) pairs when over limits.
-
-        Guarantees:
-        - Current turn's prompt (containing <STUDENT_PROFILE>, <STUDY_CONTEXT>, <STUDENT_QUESTION>)
-          is never truncated or dropped.
-        - Complete oldest (student, tutor) pairs are removed together so alternation
-          (user -> model -> ... -> user) always holds cleanly.
-        """
+    ) -> List[Tuple[str, str]]:
+        """Truncate individual turns and drop oldest complete pairs to respect history limits."""
         pairs = self._pair_history_messages(ordered_messages)
         bounded_pairs: List[Tuple[str, str]] = [
             (self._truncate_single_message(s), self._truncate_single_message(t))
@@ -190,7 +183,30 @@ class LearningSessionService:
             if total_chars <= self.history_max_chars:
                 break
             bounded_pairs.pop(0)  # Evict oldest complete pair
+        return bounded_pairs
 
+    def build_bounded_chat_messages(
+        self,
+        ordered_messages: Sequence[LearningMessage],
+        current_turn_prompt: str,
+    ) -> List[Dict[str, str]]:
+        """Build provider-neutral chat messages dropping oldest (student, tutor) pairs when over limits."""
+        bounded_pairs = self._select_bounded_pairs(ordered_messages)
+        messages: List[Dict[str, str]] = []
+        for student_text, tutor_text in bounded_pairs:
+            messages.append({"role": LLMChatRole.USER.value, "content": student_text})
+            messages.append({"role": LLMChatRole.ASSISTANT.value, "content": tutor_text})
+
+        messages.append({"role": LLMChatRole.USER.value, "content": current_turn_prompt})
+        return messages
+
+    def build_bounded_chat_contents(
+        self,
+        ordered_messages: Sequence[LearningMessage],
+        current_turn_prompt: str,
+    ) -> List[Dict[str, Any]]:
+        """Build Gemini-native contents array (preserved for backwards compatibility)."""
+        bounded_pairs = self._select_bounded_pairs(ordered_messages)
         contents: List[Dict[str, Any]] = []
         for student_text, tutor_text in bounded_pairs:
             contents.append({"role": "user", "parts": [{"text": student_text}]})
@@ -422,12 +438,12 @@ class LearningSessionService:
                 context_block=context_block,
                 personalization=personalization,
             )
-            chat_contents = self.build_bounded_chat_contents(
+            chat_messages = self.build_bounded_chat_messages(
                 ordered_messages=history_snapshots,
                 current_turn_prompt=current_turn_prompt,
             )
             tutor_answer = await self.tutor_service.rag_service.generator_service.generate_chat(
-                messages=chat_contents,
+                messages=chat_messages,
                 system_instruction=TUTOR_SYSTEM_INSTRUCTION,
             )
             citations = self.tutor_service.rag_service._build_citations(chunks)

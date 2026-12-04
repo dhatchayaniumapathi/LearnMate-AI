@@ -12,10 +12,11 @@ from app.core.config import settings
 from app.db.models.document import Document
 from app.schemas.assistant import AssistantAskResponse, Citation
 from app.schemas.search import SearchResultChunk
+from app.services.assistant.base import BaseLLMProvider
 from app.services.assistant.exceptions import (
     AssistantDocumentNotFoundError,
 )
-from app.services.assistant.gemini_generator import GeminiGeneratorService
+from app.services.assistant.factory import get_llm_provider
 from app.services.vector.search_service import SemanticSearchService
 
 logger = logging.getLogger(__name__)
@@ -48,7 +49,7 @@ class AssistantRAGService:
     def __init__(
         self,
         search_service: Optional[SemanticSearchService] = None,
-        generator_service: Optional[GeminiGeneratorService] = None,
+        generator_service: Optional[BaseLLMProvider] = None,
     ) -> None:
         self._search_service = search_service
         self._generator_service = generator_service
@@ -60,9 +61,9 @@ class AssistantRAGService:
         return self._search_service
 
     @property
-    def generator_service(self) -> GeminiGeneratorService:
+    def generator_service(self) -> BaseLLMProvider:
         if self._generator_service is None:
-            self._generator_service = GeminiGeneratorService()
+            self._generator_service = get_llm_provider()
         return self._generator_service
 
     async def _validate_document_ownership(

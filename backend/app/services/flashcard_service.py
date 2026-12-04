@@ -20,7 +20,7 @@ from app.schemas.flashcard import (
     FlashcardType,
 )
 from app.services.assistant.exceptions import AssistantGenerationError
-from app.services.assistant.gemini_generator import GeminiGeneratorService
+from app.services.assistant.base import BaseLLMProvider
 from app.services.assistant.rag_service import AssistantRAGService
 from app.services.quiz_generation_service import _strip_json_code_fences
 from app.services.vector.search_service import SemanticSearchService
@@ -118,7 +118,7 @@ class FlashcardService:
         self,
         rag_service: Optional[AssistantRAGService] = None,
         search_service: Optional[SemanticSearchService] = None,
-        generator_service: Optional[GeminiGeneratorService] = None,
+        generator_service: Optional[BaseLLMProvider] = None,
     ) -> None:
         self._rag_service = rag_service
         self._search_service = search_service

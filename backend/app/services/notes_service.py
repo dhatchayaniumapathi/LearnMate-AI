@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 from app.db.models.document import Document
 from app.db.models.note import Note
 from app.schemas.note import NoteType
-from app.services.assistant.gemini_generator import GeminiGeneratorService
+from app.services.assistant.base import BaseLLMProvider
 from app.services.assistant.rag_service import AssistantRAGService
 from app.services.vector.search_service import SemanticSearchService
 
@@ -103,7 +103,7 @@ class NotesService:
         self,
         rag_service: Optional[AssistantRAGService] = None,
         search_service: Optional[SemanticSearchService] = None,
-        generator_service: Optional[GeminiGeneratorService] = None,
+        generator_service: Optional[BaseLLMProvider] = None,
     ) -> None:
         self._rag_service = rag_service
         self._search_service = search_service
