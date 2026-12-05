@@ -13,6 +13,7 @@ from app.api.v1.endpoints import (
     quizzes,
     recommendations,
     search,
+    study_planner,
     tutor,
 )
 
@@ -110,4 +111,11 @@ api_v1_router.include_router(
     recommendations.router,
     prefix="/recommendations",
     tags=["Recommendations"],
+)
+
+# Mount dynamic multi-day study planner endpoints
+api_v1_router.include_router(
+    study_planner.router,
+    prefix="/study-planner",
+    tags=["Study Planner"],
 )

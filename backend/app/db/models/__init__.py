@@ -9,6 +9,12 @@ from app.db.models.learning_profile import StudentLearningProfile
 from app.db.models.learning_session import LearningMessage, LearningSession
 from app.db.models.note import Note
 from app.db.models.quiz import Quiz, QuizAnswer, QuizAttempt, QuizQuestion
+from app.db.models.study_planner import (
+    StudyExam,
+    StudySchedule,
+    StudyScheduleDay,
+    StudyScheduleItem,
+)
 
 __all__ = [
     "Base",
@@ -27,4 +33,8 @@ __all__ = [
     "StudentLearningProfile",
     "LearningSession",
     "LearningMessage",
+    "StudyExam",
+    "StudySchedule",
+    "StudyScheduleDay",
+    "StudyScheduleItem",
 ]

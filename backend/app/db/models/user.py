@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from app.db.models.note import Note
     from app.db.models.quiz import Quiz, QuizAttempt
     from app.db.models.refresh_token import RefreshToken
+    from app.db.models.study_planner import StudyExam, StudySchedule
 
 
 class User(Base):
@@ -112,6 +113,20 @@ class User(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
         order_by="LearningSession.updated_at.desc()",
+    )
+    study_exams: Mapped[List["StudyExam"]] = relationship(
+        "StudyExam",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="StudyExam.exam_date.asc()",
+    )
+    study_schedules: Mapped[List["StudySchedule"]] = relationship(
+        "StudySchedule",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="StudySchedule.created_at.desc()",
     )
 
     def __repr__(self) -> str:
