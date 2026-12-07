@@ -5,16 +5,27 @@ Phase 5: LLM Gateway Foundation (mirrors EmbeddingProviderRegistry).
 from typing import Any, Dict, List, Optional, Type
 
 from app.core.config import settings
+from app.services.assistant.anthropic_generator import AnthropicGeneratorService
 from app.services.assistant.base import BaseLLMProvider
 from app.services.assistant.exceptions import UnsupportedLLMProviderError
 from app.services.assistant.gemini_generator import GeminiGeneratorService
+from app.services.assistant.openai_compatible_generator import (
+    GroqGeneratorService,
+    OpenAIGeneratorService,
+)
 
 
 class LLMProviderRegistry:
     """Registry maintaining available LLM provider implementations."""
 
     _registry: Dict[str, Type[BaseLLMProvider]] = {
+        "anthropic": AnthropicGeneratorService,
         "gemini": GeminiGeneratorService,
+        "groq": GroqGeneratorService,
+        "openai": OpenAIGeneratorService,
+    }
+    _aliases: Dict[str, str] = {
+        "claude": "anthropic",
     }
 
     @classmethod
@@ -32,6 +43,10 @@ class LLMProviderRegistry:
         """Instantiate and return the configured or requested LLM provider."""
         provider_name = (name or settings.LLM_PROVIDER).strip().lower()
         provider_cls = cls._registry.get(provider_name)
+        if provider_cls is None:
+            canonical = cls._aliases.get(provider_name)
+            if canonical:
+                provider_cls = cls._registry.get(canonical)
         if provider_cls is None:
             available = sorted(list(cls._registry.keys()))
             raise UnsupportedLLMProviderError(

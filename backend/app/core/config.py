@@ -100,8 +100,11 @@ class Settings(BaseSettings):
     TUTOR_HISTORY_MAX_CHARS: int = 8000
     TUTOR_HISTORY_MAX_MESSAGE_CHARS: int = 2000
     GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "llama-3.3-70b-versatile"
     ANTHROPIC_API_KEY: str = ""
+    ANTHROPIC_MODEL: str = "claude-3-5-haiku-latest"
     OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-4o-mini"
 
     model_config = SettingsConfigDict(
         env_file=".env",

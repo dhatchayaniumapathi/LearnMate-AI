@@ -2,6 +2,7 @@
 from fastapi import APIRouter
 from app.api.v1.endpoints import (
     adaptive,
+    analytics,
     assistant,
     auth,
     documents,
@@ -118,4 +119,11 @@ api_v1_router.include_router(
     study_planner.router,
     prefix="/study-planner",
     tags=["Study Planner"],
+)
+
+# Mount learning performance analytics endpoints
+api_v1_router.include_router(
+    analytics.router,
+    prefix="/analytics",
+    tags=["Analytics"],
 )

@@ -19,8 +19,15 @@ from app.services.assistant.exceptions import (
     AssistantServiceUnavailableError,
     UnsupportedLLMProviderError,
 )
+from app.services.assistant.anthropic_generator import AnthropicGeneratorService
 from app.services.assistant.factory import LLMProviderRegistry, get_llm_provider
 from app.services.assistant.gemini_generator import GeminiGeneratorService
+from app.services.assistant.http_base import BaseHTTPXLLMProvider
+from app.services.assistant.openai_compatible_generator import (
+    GroqGeneratorService,
+    OpenAICompatibleGeneratorService,
+    OpenAIGeneratorService,
+)
 from app.services.assistant.rag_service import AssistantRAGService
 
 __all__ = [
@@ -35,10 +42,15 @@ __all__ = [
     "AssistantSafetyBlockError",
     "AssistantDocumentNotFoundError",
     "BaseLLMProvider",
+    "BaseHTTPXLLMProvider",
     "LLMChatRole",
     "normalize_chat_messages",
     "LLMProviderRegistry",
     "get_llm_provider",
     "GeminiGeneratorService",
+    "GroqGeneratorService",
+    "OpenAICompatibleGeneratorService",
+    "OpenAIGeneratorService",
+    "AnthropicGeneratorService",
     "AssistantRAGService",
 ]

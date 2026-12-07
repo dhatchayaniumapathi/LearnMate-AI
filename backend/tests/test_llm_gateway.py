@@ -20,12 +20,21 @@ from app.db.models.learning_session import LearningMessage
 from app.schemas.learning_session import LearningMessageRole
 from app.schemas.quiz import QuizQuestionType
 from app.services.assistant import (
+    AnthropicGeneratorService,
+    AssistantAPIError,
+    AssistantAuthenticationError,
     AssistantGenerationError,
+    AssistantMissingAPIKeyError,
     AssistantRAGService,
+    AssistantRateLimitError,
+    AssistantSafetyBlockError,
+    AssistantServiceUnavailableError,
     BaseLLMProvider,
     GeminiGeneratorService,
+    GroqGeneratorService,
     LLMChatRole,
     LLMProviderRegistry,
+    OpenAIGeneratorService,
     UnsupportedLLMProviderError,
     get_llm_provider,
     normalize_chat_messages,
@@ -267,3 +276,240 @@ async def test_consumers_work_with_custom_base_llm_provider(monkeypatch: pytest.
         assert "custom LLM provider" in feedback
     finally:
         LLMProviderRegistry._registry = original_registry
+
+
+# ==============================================================================
+# 5. Multi-Provider Gateway Tests (Groq, Anthropic Claude, OpenAI)
+# ==============================================================================
+
+def test_registry_multi_provider_selection_and_claude_alias(monkeypatch: pytest.MonkeyPatch):
+    """Verify Groq, Anthropic (and 'claude' alias), and OpenAI register with independent defaults."""
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "gsk_test_key")
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-ant-test-key")
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-openai-test-key")
+
+    providers = LLMProviderRegistry.list_providers()
+    assert {"anthropic", "gemini", "groq", "openai"}.issubset(set(providers))
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "groq")
+    groq = get_llm_provider()
+    assert isinstance(groq, GroqGeneratorService)
+    assert groq.provider_name == "groq"
+    assert groq.model_name == settings.GROQ_MODEL
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "claude")
+    claude = get_llm_provider()
+    assert isinstance(claude, AnthropicGeneratorService)
+    assert claude.provider_name == "anthropic"
+    assert claude.model_name == settings.ANTHROPIC_MODEL
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "openai")
+    openai = get_llm_provider()
+    assert isinstance(openai, OpenAIGeneratorService)
+    assert openai.provider_name == "openai"
+    assert openai.model_name == settings.OPENAI_MODEL
+
+    # Consumers resolve active non-Gemini providers lazily without GEMINI_API_KEY
+    rag = AssistantRAGService()
+    assert isinstance(rag.generator_service, OpenAIGeneratorService)
+
+
+@pytest.mark.parametrize(
+    ("provider_name", "cls", "setting_attr", "expected_msg"),
+    [
+        ("groq", GroqGeneratorService, "GROQ_API_KEY", "GROQ_API_KEY"),
+        ("anthropic", AnthropicGeneratorService, "ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
+        ("claude", AnthropicGeneratorService, "ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
+        ("openai", OpenAIGeneratorService, "OPENAI_API_KEY", "OPENAI_API_KEY"),
+    ],
+)
+def test_multi_provider_missing_api_key_guards(
+    monkeypatch: pytest.MonkeyPatch,
+    provider_name: str,
+    cls: type[BaseLLMProvider],
+    setting_attr: str,
+    expected_msg: str,
+):
+    """Verify every registered provider fails fast with AssistantMissingAPIKeyError when unconfigured."""
+    monkeypatch.setattr(settings, setting_attr, "")
+    with pytest.raises(AssistantMissingAPIKeyError, match=expected_msg):
+        get_llm_provider(provider_name)
+    with pytest.raises(AssistantMissingAPIKeyError, match=expected_msg):
+        cls(api_key="   ")
+
+
+async def test_openai_and_groq_chat_completions_adapter():
+    """Verify OpenAI and Groq adapters format /chat/completions payloads, headers, and refusals."""
+    requests_seen: List[Dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        requests_seen.append(
+            {
+                "url": str(request.url),
+                "auth": request.headers.get("authorization"),
+                "body": body,
+            }
+        )
+        if body.get("messages", [{}])[-1].get("content") == "trigger_content_filter":
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"role": "assistant", "content": ""}, "finish_reason": "content_filter"}]},
+            )
+        if body.get("messages", [{}])[-1].get("content") == "trigger_refusal":
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"role": "assistant", "content": None, "refusal": "Policy refusal"}, "finish_reason": "stop"}]},
+            )
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"role": "assistant", "content": "  Provider answer  "}, "finish_reason": "stop"}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        groq = GroqGeneratorService(api_key="gsk_secret", model_name="llama-3.3-70b-versatile", http_client=client)
+        out_groq = await groq.generate_chat(
+            messages=[
+                {"role": "user", "content": "What is glycolysis?"},
+                {"role": "assistant", "content": "Breakdown of glucose."},
+                {"role": "user", "content": "Where does it occur?"},
+            ],
+            system_instruction="Tutor concisely.",
+        )
+        assert out_groq == "Provider answer"
+        assert requests_seen[0]["url"] == "https://api.groq.com/openai/v1/chat/completions"
+        assert requests_seen[0]["auth"] == "Bearer gsk_secret"
+        assert requests_seen[0]["body"]["model"] == "llama-3.3-70b-versatile"
+        assert requests_seen[0]["body"]["messages"] == [
+            {"role": "system", "content": "Tutor concisely."},
+            {"role": "user", "content": "What is glycolysis?"},
+            {"role": "assistant", "content": "Breakdown of glucose."},
+            {"role": "user", "content": "Where does it occur?"},
+        ]
+
+        openai = OpenAIGeneratorService(api_key="sk-openai-secret", model_name="gpt-4o-mini", http_client=client)
+        out_openai = await openai.generate("Summarize photosynthesis.", system_instruction="Be precise.")
+        assert out_openai == "Provider answer"
+        assert requests_seen[1]["url"] == "https://api.openai.com/v1/chat/completions"
+        assert requests_seen[1]["auth"] == "Bearer sk-openai-secret"
+        assert requests_seen[1]["body"]["messages"] == [
+            {"role": "system", "content": "Be precise."},
+            {"role": "user", "content": "Summarize photosynthesis."},
+        ]
+
+        with pytest.raises(AssistantSafetyBlockError):
+            await openai.generate("trigger_content_filter")
+        with pytest.raises(AssistantSafetyBlockError):
+            await groq.generate("trigger_refusal")
+
+
+async def test_anthropic_messages_adapter():
+    """Verify Anthropic adapter targets /v1/messages with x-api-key, top-level system, and blocks."""
+    captured: List[Dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        captured.append(
+            {
+                "url": str(request.url),
+                "api_key": request.headers.get("x-api-key"),
+                "version": request.headers.get("anthropic-version"),
+                "body": body,
+            }
+        )
+        if body["messages"][-1]["content"] == "trigger_refusal":
+            return httpx.Response(200, json={"stop_reason": "refusal", "content": []})
+        return httpx.Response(
+            200,
+            json={
+                "stop_reason": "end_turn",
+                "content": [
+                    {"type": "text", "text": "Part 1. "},
+                    {"type": "text", "text": "Part 2."},
+                ],
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        claude = AnthropicGeneratorService(
+            api_key="sk-ant-secret",
+            model_name="claude-3-5-haiku-latest",
+            http_client=client,
+        )
+        reply = await claude.generate_chat(
+            messages=[
+                {"role": "user", "content": "Define osmosis."},
+                {"role": "assistant", "content": "Water movement across a membrane."},
+                {"role": "user", "content": "Which direction?"},
+            ],
+            system_instruction="Be Socratic.",
+        )
+        assert reply == "Part 1. Part 2."
+        assert captured[0]["url"] == "https://api.anthropic.com/v1/messages"
+        assert captured[0]["api_key"] == "sk-ant-secret"
+        assert captured[0]["version"] == "2023-06-01"
+        assert captured[0]["body"]["system"] == "Be Socratic."
+        assert captured[0]["body"]["messages"] == [
+            {"role": "user", "content": "Define osmosis."},
+            {"role": "assistant", "content": "Water movement across a membrane."},
+            {"role": "user", "content": "Which direction?"},
+        ]
+
+        with pytest.raises(AssistantSafetyBlockError):
+            await claude.generate("trigger_refusal")
+
+
+@pytest.mark.parametrize(
+    ("status_code", "expected_exc"),
+    [
+        (401, AssistantAuthenticationError),
+        (403, AssistantAuthenticationError),
+        (429, AssistantRateLimitError),
+        (503, AssistantServiceUnavailableError),
+        (400, AssistantAPIError),
+    ],
+)
+async def test_multi_provider_error_mapping_and_secret_redaction(
+    status_code: int,
+    expected_exc: type[AssistantAPIError],
+):
+    """Verify upstream HTTP errors map consistently and never leak API keys."""
+    secret_key = "super-secret-provider-key"
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            status_code,
+            json={"error": {"message": f"Rejected credential {secret_key}"}},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        for provider in (
+            OpenAIGeneratorService(api_key=secret_key, http_client=client),
+            GroqGeneratorService(api_key=secret_key, http_client=client),
+            AnthropicGeneratorService(api_key=secret_key, http_client=client),
+        ):
+            with pytest.raises(expected_exc) as exc_info:
+                await provider.generate("Hello")
+            assert secret_key not in str(exc_info.value)
+            assert "[REDACTED]" in str(exc_info.value)
+            assert exc_info.value.status_code == status_code
+
+
+async def test_multi_provider_network_and_malformed_response_errors():
+    """Verify network failures and malformed JSON map to domain exceptions."""
+    def network_fail(_request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectTimeout("timed out")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(network_fail)) as client:
+        groq = GroqGeneratorService(api_key="gsk_key", http_client=client)
+        with pytest.raises(AssistantServiceUnavailableError):
+            await groq.generate("Hello")
+
+    def bad_json(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="not-json")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(bad_json)) as client:
+        claude = AnthropicGeneratorService(api_key="sk-ant-key", http_client=client)
+        with pytest.raises(AssistantGenerationError):
+            await claude.generate("Hello")
